@@ -139,6 +139,8 @@ Faza 1 je završena, a veći deo Faze 2 i deo Faze 3 takođe. Trenutno stanje i 
 
 **Poslednja verzija: 0.5.8 (versionCode 22)**, `sideloadRelease`, potpisana release ključem (`CN=TIM-OK Digital`, podaci za potpis u `local.properties`). APK: `app/build/outputs/apk/sideload/release/TIMOK-Player-0.5.8.apk`. Za testiranje na sopstvenom boxu koristi se `assembleSideloadStaging` (release brzina, debug ključ, ne distribuira se). Release i staging imaju različit potpis, pa se ne mogu instalirati jedan preko drugog bez brisanja podataka. Kod je na GitHub-u: javni repozitorijum `sasasimonovic88/timok-player` (grana `main`); `local.properties` i `signing/` se nikad ne komituju. Sistemska Java na Macu je 8, pa za `./gradlew` treba `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`.
 
+**APK-ovi za boxove:** `apks/` u projektu (u `.gitignore`, nikad se ne komituje) sadrži tuđe aplikacije koje koristimo na boxovima (LeanKey tastatura, TiviMate, TizenTube, Stremio, Aurora Store, launcher...), sa spiskom i uputstvom za instalaciju u `apks/README.md`.
+
 ### Objava nove verzije (sideload, samo-ažuriranje preko GitHub Releases)
 
 1. Podigni `versionCode`/`versionName` u `app/build.gradle.kts`, napiši `release-notes/<verzija>.md` (srpski, kratke stavke). Uz njega prevodi `release-notes/<verzija>.en.md`, `.de.md`, `.sk.md`: aplikacija (od 0.5.7) prikazuje promene na jeziku aplikacije (`changelogs` u `update.json`, `R.string.update_changelog_language`), a bez prevoda srpski. Starije verzije čitaju samo polje `changelog` (srpski).
@@ -198,7 +200,7 @@ Aplikacija čita `timok.updateUrl` = `.../releases/latest/download/update.json` 
 ### Sledeće na redu
 
 1. **TCL 4K TV:** sačekati povratnu informaciju da li „Kompatibilni prikaz videa“ uklanja tragove menija. Ako uklanja, razmotriti automatsko uključivanje na tom modelu.
-2. **Faza 2 je urađena** (0.5.6). Samo-ažuriranje proveriti na boxu .116 (ima izdatu verziju) kad 0.5.7 bude na GitHub-u; .115 već ima 0.5.7.
+2. **Faza 2 je urađena** (0.5.6). Samo-ažuriranje 0.5.7 → 0.5.8 preko GitHub-a provereno na boxu .117 (2026-12-02, instalirao sistemski instaler).
 3. **Test box** (sada 192.168.0.116) je na release verziji i ažurira se preko GitHub-a; ceo tok ažuriranja proveren sa 0.5.1.
 4. **Sitno:** datum na info traci se piše ćirilicom („нед 22. нов“) kada je jezik sistema srpski na ćirilici, iako je aplikacija na latinici; spoljni plejer za pojedinačnu epizodu (dugo OK).
 5. **Faza 3 (opciono):** M3U izvor, pauza uživo (timeshift). PIN/roditeljska kontrola urađena (0.5.7).
