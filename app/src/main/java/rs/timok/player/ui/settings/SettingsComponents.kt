@@ -192,9 +192,15 @@ internal fun SettingRow(
     hint: String? = null,
     valueSize: TextUnit = TextUnit.Unspecified,
 ) {
-    TvClickable(onClick = onClick, focusedScale = 1f, modifier = modifier.fillMaxWidth()) {
+    // The card goes on the modifier, below TvClickable's focus layer: painted inside the content it covered the
+    // focus fill and outline, so the focused category could not be seen.
+    TvClickable(
+        onClick = onClick,
+        focusedScale = 1f,
+        modifier = modifier.fillMaxWidth().background(cardColor, RoundedCornerShape(8.dp)),
+    ) {
         Row(
-            Modifier.background(cardColor, RoundedCornerShape(8.dp)).padding(horizontal = 16.dp, vertical = 11.dp),
+            Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
