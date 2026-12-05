@@ -351,4 +351,5 @@
     <string name="settings_group_server">Server and TV guide</string>
     <string name="settings_group_pin">PIN</string>
     <string name="settings_group_locked">Locked categories</string>
+    <string name="login_support_hint">Can\'t sign in or don\'t have an account?</string>
 </resources>

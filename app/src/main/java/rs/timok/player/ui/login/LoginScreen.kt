@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -18,6 +20,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -49,6 +53,7 @@ fun LoginScreen(
     LaunchedEffect(Unit) { firstField.requestFocus() }
 
     Box(Modifier.fillMaxSize().background(Brand.Background), contentAlignment = Alignment.Center) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(56.dp)) {
         Column(
             Modifier.width(520.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -101,5 +106,34 @@ fun LoginScreen(
                 Text(stringResource(R.string.loading_channels), color = Brand.TextSecondary, style = MaterialTheme.typography.bodySmall)
             }
         }
+        // First sign-in (not "add account"): whoever is stuck here can reach support without knowing the contact.
+        if (onBack == null) SupportCard()
+      }
+    }
+}
+
+/** Telegram QR for support, the same code as on the About page. Not focusable: it is scanned with a phone. */
+@Composable
+private fun SupportCard() {
+    Column(
+        Modifier
+            .width(230.dp)
+            .background(Color(0xFF131D2E), RoundedCornerShape(12.dp))
+            .padding(horizontal = 18.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            stringResource(R.string.login_support_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = Brand.TextSecondary,
+            textAlign = TextAlign.Center,
+        )
+        // White margin around the code helps phone cameras lock on from the couch.
+        Box(Modifier.background(Color.White, RoundedCornerShape(8.dp)).padding(6.dp)) {
+            Image(painterResource(R.drawable.qr_telegram), contentDescription = null, modifier = Modifier.size(150.dp))
+        }
+        Text(stringResource(R.string.about_telegram), style = MaterialTheme.typography.titleSmall, color = Brand.TextPrimary, textAlign = TextAlign.Center)
+        Text(stringResource(R.string.about_telegram_link), style = MaterialTheme.typography.bodySmall, color = Brand.Accent)
     }
 }

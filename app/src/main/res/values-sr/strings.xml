@@ -346,4 +346,5 @@
     <string name="settings_group_server">Server i TV vodič</string>
     <string name="settings_group_pin">PIN</string>
     <string name="settings_group_locked">Zaključane kategorije</string>
+    <string name="login_support_hint">Nemate nalog ili ne možete da se prijavite?</string>
 </resources>

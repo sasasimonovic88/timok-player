@@ -346,4 +346,5 @@
     <string name="settings_group_server">Server a TV program</string>
     <string name="settings_group_pin">PIN</string>
     <string name="settings_group_locked">Zamknuté kategórie</string>
+    <string name="login_support_hint">Nemáte účet alebo sa neviete prihlásiť?</string>
 </resources>

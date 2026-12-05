@@ -346,4 +346,5 @@
     <string name="settings_group_server">Server und TV-Programm</string>
     <string name="settings_group_pin">PIN</string>
     <string name="settings_group_locked">Gesperrte Kategorien</string>
+    <string name="login_support_hint">Kein Konto oder Anmeldung klappt nicht?</string>
 </resources>
