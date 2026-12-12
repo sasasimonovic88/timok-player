@@ -387,6 +387,10 @@ const PAGE = `<!DOCTYPE html>
   button.small { min-height:34px; padding: 0 12px; font-size:13px; }
   button.icon { width:44px; padding:0; background:transparent; border-color: var(--line); color: var(--text); font-size:18px; }
   button:disabled { opacity:.45; cursor:default; }
+  button.icon.busy { color: var(--primary); }
+  button.icon.busy span { display:inline-block; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .stamp { color: var(--muted); font-size: 12px; font-weight: 400; margin-left: 6px; }
   button.wide { width:100%; }
 
   .pill { display:inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space:nowrap; vertical-align: middle; }
@@ -490,9 +494,9 @@ const PAGE = `<!DOCTYPE html>
       </form>
     </div>
     <div class="row" style="margin: 6px 2px 12px">
-      <h2 class="grow">Uređaji <span id="count" class="muted" style="font-weight:400"></span></h2>
+      <h2 class="grow">Uređaji <span id="count" class="muted" style="font-weight:400"></span><span id="stamp" class="stamp"></span></h2>
       <input id="filter" placeholder="Traži" autocomplete="off" style="width: 190px">
-      <button id="reload" class="icon" title="Osveži listu" aria-label="Osveži listu">⟳</button>
+      <button id="reload" class="icon" title="Osveži listu" aria-label="Osveži listu"><span>⟳</span></button>
     </div>
     <div class="list-head"><span>Kod</span><span>Korisnik</span><span>Server</span><span>Model</span><span>Viđen</span><span>Poslednji rezultat</span></div>
     <div id="list"></div>
@@ -502,7 +506,8 @@ const PAGE = `<!DOCTYPE html>
     <div class="devbar">
       <button id="back" class="icon" aria-label="Nazad">←</button>
       <div class="grow"><div id="d-code" class="code"></div><div id="d-sub" class="sub"></div></div>
-      <button id="refresh" class="icon" title="Osveži" aria-label="Osveži">⟳</button>
+      <span id="d-stamp" class="stamp"></span>
+      <button id="refresh" class="icon" title="Osveži" aria-label="Osveži"><span>⟳</span></button>
     </div>
 
     <div class="card">
@@ -712,13 +717,31 @@ function serverNode(url) {
 
 // --- Device list ---------------------------------------------------------------------------------------------
 
+function clock() { return new Date().toLocaleTimeString("sr-Latn", { hour: "2-digit", minute: "2-digit", second: "2-digit" }); }
+
+/** Spins the button while [work] runs, so a refresh that changes nothing still shows it happened. */
+async function busy(button, work) {
+  button.classList.add("busy");
+  button.disabled = true;
+  const started = Date.now();
+  try { return await work(); }
+  finally {
+    // Long enough to be seen even when the answer is instant.
+    await new Promise((r) => setTimeout(r, Math.max(0, 400 - (Date.now() - started))));
+    button.classList.remove("busy");
+    button.disabled = false;
+  }
+}
+
 async function loadList() {
   try {
     devices = (await api("/admin/api/devices")).devices;
     renderList();
+    $("stamp").textContent = "osveženo " + clock();
   } catch (e) {
     const list = $("list"); list.textContent = "";
     list.append(el("div", "empty err", "Greška: " + e.message));
+    $("stamp").textContent = "";
   }
 }
 
@@ -787,6 +810,7 @@ async function openDevice(code, keepView) {
     $("log-box").classList.add("hidden");
     render();
     fillForms();
+    $("d-stamp").textContent = "osveženo " + clock();
     if (!keepView) {
       selectTab("account");
       history.pushState({ code: current.code }, "", "#" + current.code);
@@ -808,6 +832,7 @@ function closeDevice() {
 async function reloadDevice() {
   current = await api("/admin/api/device?code=" + encodeURIComponent(current.code));
   render();
+  $("d-stamp").textContent = "osveženo " + clock();
 }
 
 function activeAccount() {
@@ -1141,10 +1166,13 @@ function selectTab(name) {
 }
 
 $("open-form").addEventListener("submit", (e) => { e.preventDefault(); openDevice($("code").value); });
-$("refresh").addEventListener("click", () => current && openDevice(current.code, true));
+$("refresh").addEventListener("click", () => current && busy($("refresh"), () => openDevice(current.code, true)));
 $("back").addEventListener("click", () => { if (history.state && history.state.code) history.back(); else closeDevice(); });
 window.addEventListener("popstate", () => { if (current) closeDevice(); });
-$("reload").addEventListener("click", loadList);
+$("reload").addEventListener("click", () => busy($("reload"), loadList));
+// The list refreshes itself while it is on screen, so a TV that just opened the app shows up without a click.
+setInterval(() => { if (!current && document.visibilityState === "visible") loadList(); }, 30000);
+document.addEventListener("visibilitychange", () => { if (!current && document.visibilityState === "visible") loadList(); });
 $("filter").addEventListener("input", renderList);
 for (const t of TABS) $("tab-" + t).addEventListener("click", () => selectTab(t));
 $("delete").addEventListener("click", async () => {
