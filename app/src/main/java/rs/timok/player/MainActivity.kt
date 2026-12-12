@@ -12,6 +12,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 import dagger.hilt.android.AndroidEntryPoint
 import rs.timok.player.player.PlaybackController
@@ -37,6 +38,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Also wait for the startup jump to the player so the channel list never flashes.
         splash.setKeepOnScreenCondition { mainViewModel.startRoute.value == null || mainViewModel.startChannel.value != null }
+        lifecycleScope.launch {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { mainViewModel.recreate.collect { recreate() } }
+        }
         lifecycleScope.launch {
             // Only act while visible; in the background playback is already paused.
             sleepTimer.expired.collect { if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) goToSleep() }
@@ -88,6 +92,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         playback.onAppBackground()
+        mainViewModel.onBackground()
         // Whoever turns the TV on next must enter the PIN again for locked categories.
         parental.cancelRequest()
         parental.relock()

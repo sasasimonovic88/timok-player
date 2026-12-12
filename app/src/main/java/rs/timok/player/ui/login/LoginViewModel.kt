@@ -7,6 +7,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import rs.timok.player.BuildConfig
@@ -30,7 +31,17 @@ data class LoginState(
 class LoginViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val playlists: PlaylistRepository,
+    private val remote: rs.timok.player.data.remotesetup.RemoteSetup,
 ) : ViewModel() {
+
+    /** Device code for remote setup; null when the feature is off or the device is not registered yet. */
+    val deviceCode: StateFlow<String?> =
+        if (!remote.available) MutableStateFlow(null)
+        else kotlinx.coroutines.flow.combine(remote.code, remote.enabled) { code, on -> code.takeIf { on } }
+            .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+
+    /** Someone on this screen may be waiting on the phone for a remote setup: poll quickly meanwhile. */
+    fun setWaiting(waiting: Boolean) = remote.requestFastPolling(waiting)
 
     private val _state = MutableStateFlow(LoginState())
     val state: StateFlow<LoginState> = _state

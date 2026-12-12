@@ -365,6 +365,8 @@ fun AppNavHost(mainViewModel: MainViewModel, playback: PlaybackController) {
             )
         }
         rs.timok.player.ui.update.UpdateDialog(mainViewModel.updates)
+        val remoteNotice by mainViewModel.remoteNotice.collectAsStateWithLifecycle()
+        remoteNotice?.let { RemoteSetupNotice(it, mainViewModel::dismissRemoteNotice) }
         // Last, so it sits above everything else: the PIN for locked categories, asked for by any screen.
         val pinRequest by mainViewModel.parental.request.collectAsStateWithLifecycle()
         if (pinRequest != null) rs.timok.player.ui.components.ParentalPinPrompt(mainViewModel.parental)

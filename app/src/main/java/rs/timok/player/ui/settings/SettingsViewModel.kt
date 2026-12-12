@@ -64,6 +64,8 @@ class SettingsViewModel @Inject constructor(
     private val okHttp: OkHttpClient,
     private val dns: SecureDns,
     private val parental: rs.timok.player.data.parental.ParentalControl,
+    /** Remote setup switch and device code (sideload build). */
+    val remote: rs.timok.player.data.remotesetup.RemoteSetup,
 ) : ViewModel() {
 
     val playlist: StateFlow<PlaylistEntity?> =

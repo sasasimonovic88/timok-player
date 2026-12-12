@@ -391,6 +391,7 @@ private fun AccountSection(
                     )
                 }
             }
+            if (vm.remote.available) RemoteSetupGroup(vm.remote)
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 status?.let { Text(it, color = Brand.TextSecondary) }
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -411,6 +412,28 @@ private fun AccountSection(
             },
             onDismiss = { confirmRemove = false },
         )
+    }
+}
+
+/** Remote setup: the switch and this device's code, which support needs. */
+@Composable
+private fun RemoteSetupGroup(remote: rs.timok.player.data.remotesetup.RemoteSetup) {
+    val enabled by remote.enabled.collectAsStateWithLifecycle()
+    val code by remote.code.collectAsStateWithLifecycle()
+    SettingsGroup(stringResource(R.string.settings_group_remote)) {
+        SwitchRow(
+            title = stringResource(R.string.settings_remote_allow),
+            checked = enabled,
+            onClick = { remote.setEnabled(!enabled) },
+            hint = stringResource(R.string.settings_remote_allow_hint),
+        )
+        if (enabled) {
+            GroupDivider()
+            InfoRow(
+                stringResource(R.string.remote_code_label),
+                code?.let { rs.timok.player.data.remotesetup.formatDeviceCode(it) } ?: stringResource(R.string.remote_code_waiting),
+            )
+        }
     }
 }
 

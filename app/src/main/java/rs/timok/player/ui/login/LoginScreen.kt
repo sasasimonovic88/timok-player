@@ -51,6 +51,11 @@ fun LoginScreen(
 
     LaunchedEffect(state.done) { if (state.done) onSignedIn() }
     LaunchedEffect(Unit) { firstField.requestFocus() }
+    val deviceCode by vm.deviceCode.collectAsStateWithLifecycle()
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        vm.setWaiting(true)
+        onDispose { vm.setWaiting(false) }
+    }
 
     Box(Modifier.fillMaxSize().background(Brand.Background), contentAlignment = Alignment.Center) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(56.dp)) {
@@ -106,15 +111,18 @@ fun LoginScreen(
                 Text(stringResource(R.string.loading_channels), color = Brand.TextSecondary, style = MaterialTheme.typography.bodySmall)
             }
         }
-        // First sign-in (not "add account"): whoever is stuck here can reach support without knowing the contact.
-        if (onBack == null) SupportCard()
+        // Whoever is stuck here can reach support without knowing the contact, and read out the device code.
+        SupportCard(deviceCode)
       }
     }
 }
 
-/** Telegram QR for support, the same code as on the About page. Not focusable: it is scanned with a phone. */
+/**
+ * Telegram QR for support, the same code as on the About page, and the device code for remote setup.
+ * Not focusable: it is scanned with a phone.
+ */
 @Composable
-private fun SupportCard() {
+private fun SupportCard(deviceCode: String?) {
     Column(
         Modifier
             .width(230.dp)
@@ -135,5 +143,22 @@ private fun SupportCard() {
         }
         Text(stringResource(R.string.about_telegram), style = MaterialTheme.typography.titleSmall, color = Brand.TextPrimary, textAlign = TextAlign.Center)
         Text(stringResource(R.string.about_telegram_link), style = MaterialTheme.typography.bodySmall, color = Brand.Accent)
+        if (deviceCode != null) {
+            Box(Modifier.padding(vertical = 2.dp).width(160.dp).height(1.dp).background(Color.White.copy(alpha = 0.12f)))
+            Text(stringResource(R.string.remote_code_label), style = MaterialTheme.typography.bodySmall, color = Brand.TextSecondary)
+            Text(
+                rs.timok.player.data.remotesetup.formatDeviceCode(deviceCode),
+                style = MaterialTheme.typography.headlineSmall,
+                color = Brand.TextPrimary,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                letterSpacing = androidx.compose.ui.unit.TextUnit(2f, androidx.compose.ui.unit.TextUnitType.Sp),
+            )
+            Text(
+                stringResource(R.string.remote_code_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = Brand.TextSecondary,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }

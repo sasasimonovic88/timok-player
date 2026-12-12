@@ -347,4 +347,20 @@
     <string name="settings_group_pin">PIN</string>
     <string name="settings_group_locked">Zaključane kategorije</string>
     <string name="login_support_hint">Nemate nalog ili ne možete da se prijavite?</string>
+    <!-- Remote setup -->
+    <string name="remote_code_label">Kod uređaja</string>
+    <string name="remote_code_hint">Recite ga podršci za podešavanje sa daljine</string>
+    <string name="remote_code_waiting">Čeka se veza…</string>
+    <string name="settings_group_remote">Podešavanje sa daljine</string>
+    <string name="settings_remote_allow">Dozvoli podešavanje sa daljine</string>
+    <string name="settings_remote_allow_hint">Podrška vidi adresu servera i korisničko ime vaših naloga (nikad lozinku) i podešavanja aplikacije. Uz kod uređaja može da doda ili promeni nalog, promeni server ili podešavanja i pročita dnevnik grešaka.</string>
+    <string name="remote_done_title">Podešeno sa daljine</string>
+    <string name="remote_done_account">Nalog „%1$s“ je dodat i uključen.</string>
+    <string name="remote_done_server">Adresa servera je promenjena.</string>
+    <string name="remote_done_switched">Uključen je nalog „%1$s“.</string>
+    <string name="remote_done_removed">Nalog „%1$s“ je uklonjen.</string>
+    <string name="remote_done_settings">Podešavanja su promenjena.</string>
+    <string name="remote_failed_title">Podešavanje sa daljine nije uspelo</string>
+    <string name="remote_failed_other">Pokušajte ponovo ili se javite podršci.</string>
+    <string name="remote_ok">U redu</string>
 </resources>

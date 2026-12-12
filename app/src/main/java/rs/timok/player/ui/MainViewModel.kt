@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import rs.timok.player.data.remotesetup.RemoteEvent
 import rs.timok.player.data.repo.ChannelRepository
 import rs.timok.player.data.repo.GroupKey
 import rs.timok.player.data.repo.PlaylistRepository
@@ -32,6 +33,8 @@ class MainViewModel @Inject constructor(
     val reminders: rs.timok.player.data.reminder.ReminderManager,
     /** Parental control; its PIN prompt is shown above every screen. */
     val parental: rs.timok.player.data.parental.ParentalControl,
+    /** Remote setup (sideload build): polls while the app is in the foreground. */
+    val remote: rs.timok.player.data.remotesetup.RemoteSetup,
 ) : ViewModel() {
 
     /** Null while deciding; the splash screen stays up until then. */
@@ -59,7 +62,18 @@ class MainViewModel @Inject constructor(
     fun onForeground() {
         viewModelScope.launch { playlists.refreshIfStale() }
         updates.checkIfDue()
+        if (remote.available && remoteJob?.isActive != true) {
+            remoteJob = viewModelScope.launch { remote.runWhileForeground { accounts.value.isNotEmpty() } }
+        }
     }
+
+    /** Box in standby or another app in front: no remote polling until the app is back. */
+    fun onBackground() {
+        remoteJob?.cancel()
+        remoteJob = null
+    }
+
+    private var remoteJob: kotlinx.coroutines.Job? = null
 
     fun consumeStartChannel() {
         _startChannel.value = null
@@ -123,5 +137,33 @@ class MainViewModel @Inject constructor(
         playback.resetForAccountSwitch()
         reminders.clearAll()
         _accountChanged.tryEmit(Unit)
+    }
+
+    // Remote setup results: a new account or server means starting over like a manual sign-in.
+
+    private val _remoteNotice = MutableStateFlow<rs.timok.player.data.remotesetup.RemoteEvent?>(null)
+    /** Message about the last remote command, shown above every screen until closed. */
+    val remoteNotice: StateFlow<rs.timok.player.data.remotesetup.RemoteEvent?> = _remoteNotice
+
+    private val _recreate = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** The language was changed remotely: the activity rebuilds itself, as after the choice in Settings. */
+    val recreate: SharedFlow<Unit> = _recreate
+
+    fun dismissRemoteNotice() {
+        _remoteNotice.value = null
+    }
+
+    init {
+        viewModelScope.launch {
+            remote.events.collect { event ->
+                when (event) {
+                    is RemoteEvent.AccountAdded, RemoteEvent.ServerChanged, is RemoteEvent.AccountSwitched -> onAccountChanged()
+                    is RemoteEvent.AccountRemoved -> if (event.wasActive) onAccountChanged()
+                    is RemoteEvent.SettingsChanged -> if (event.recreate) _recreate.tryEmit(Unit)
+                    is RemoteEvent.Failed -> Unit
+                }
+                _remoteNotice.value = event
+            }
+        }
     }
 }

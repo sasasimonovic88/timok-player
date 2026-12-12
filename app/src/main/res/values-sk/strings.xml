@@ -347,4 +347,20 @@
     <string name="settings_group_pin">PIN</string>
     <string name="settings_group_locked">Zamknuté kategórie</string>
     <string name="login_support_hint">Nemáte účet alebo sa neviete prihlásiť?</string>
+    <!-- Remote setup -->
+    <string name="remote_code_label">Kód zariadenia</string>
+    <string name="remote_code_hint">Povedzte ho podpore pre nastavenie na diaľku</string>
+    <string name="remote_code_waiting">Čaká sa na spojenie…</string>
+    <string name="settings_group_remote">Nastavenie na diaľku</string>
+    <string name="settings_remote_allow">Povoliť nastavenie na diaľku</string>
+    <string name="settings_remote_allow_hint">Podpora vidí adresu servera a používateľské meno vašich účtov (nikdy heslo) a nastavenia aplikácie. S kódom zariadenia môže pridať alebo prepnúť účet, zmeniť server či nastavenia a prečítať denník chýb.</string>
+    <string name="remote_done_title">Nastavené na diaľku</string>
+    <string name="remote_done_account">Účet „%1$s“ bol pridaný a zapnutý.</string>
+    <string name="remote_done_server">Adresa servera bola zmenená.</string>
+    <string name="remote_done_switched">Zapnutý je účet „%1$s“.</string>
+    <string name="remote_done_removed">Účet „%1$s“ bol odstránený.</string>
+    <string name="remote_done_settings">Nastavenia boli zmenené.</string>
+    <string name="remote_failed_title">Nastavenie na diaľku zlyhalo</string>
+    <string name="remote_failed_other">Skúste znova alebo kontaktujte podporu.</string>
+    <string name="remote_ok">OK</string>
 </resources>

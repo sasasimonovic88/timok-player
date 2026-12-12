@@ -347,4 +347,20 @@
     <string name="settings_group_pin">PIN</string>
     <string name="settings_group_locked">Gesperrte Kategorien</string>
     <string name="login_support_hint">Kein Konto oder Anmeldung klappt nicht?</string>
+    <!-- Remote setup -->
+    <string name="remote_code_label">Gerätecode</string>
+    <string name="remote_code_hint">Für die Fernkonfiguration dem Support nennen</string>
+    <string name="remote_code_waiting">Warte auf Verbindung…</string>
+    <string name="settings_group_remote">Fernkonfiguration</string>
+    <string name="settings_remote_allow">Fernkonfiguration erlauben</string>
+    <string name="settings_remote_allow_hint">Der Support sieht Serveradresse und Benutzernamen Ihrer Konten (nie das Passwort) und die App-Einstellungen. Mit dem Gerätecode kann er ein Konto hinzufügen oder wechseln, Server oder Einstellungen ändern und das Fehlerprotokoll lesen.</string>
+    <string name="remote_done_title">Aus der Ferne eingerichtet</string>
+    <string name="remote_done_account">Konto „%1$s“ wurde hinzugefügt und aktiviert.</string>
+    <string name="remote_done_server">Die Serveradresse wurde geändert.</string>
+    <string name="remote_done_switched">Das Konto „%1$s“ ist jetzt aktiv.</string>
+    <string name="remote_done_removed">Das Konto „%1$s“ wurde entfernt.</string>
+    <string name="remote_done_settings">Die Einstellungen wurden geändert.</string>
+    <string name="remote_failed_title">Fernkonfiguration fehlgeschlagen</string>
+    <string name="remote_failed_other">Erneut versuchen oder den Support kontaktieren.</string>
+    <string name="remote_ok">OK</string>
 </resources>

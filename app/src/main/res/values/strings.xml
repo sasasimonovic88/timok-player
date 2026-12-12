@@ -352,4 +352,20 @@
     <string name="settings_group_pin">PIN</string>
     <string name="settings_group_locked">Locked categories</string>
     <string name="login_support_hint">Can\'t sign in or don\'t have an account?</string>
+    <!-- Remote setup -->
+    <string name="remote_code_label">Device code</string>
+    <string name="remote_code_hint">Tell it to support for remote setup</string>
+    <string name="remote_code_waiting">Waiting for connection…</string>
+    <string name="settings_group_remote">Remote setup</string>
+    <string name="settings_remote_allow">Allow remote setup</string>
+    <string name="settings_remote_allow_hint">Support sees the server address and user name of your accounts (never the password) and the app settings. With the device code they can add or switch an account, change the server or settings and read the error log.</string>
+    <string name="remote_done_title">Set up remotely</string>
+    <string name="remote_done_account">Account “%1$s” was added and switched on.</string>
+    <string name="remote_done_server">The server address was changed.</string>
+    <string name="remote_done_switched">The account “%1$s” is now on.</string>
+    <string name="remote_done_removed">The account “%1$s” was removed.</string>
+    <string name="remote_done_settings">Settings were changed.</string>
+    <string name="remote_failed_title">Remote setup failed</string>
+    <string name="remote_failed_other">Try again or contact support.</string>
+    <string name="remote_ok">OK</string>
 </resources>

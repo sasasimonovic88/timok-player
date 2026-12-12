@@ -109,6 +109,25 @@ class UpdateManager @Inject constructor(
         }
     }
 
+    /**
+     * Check asked for by support (remote setup): shows the usual offer when there is a newer version.
+     * Returns true when one was offered, false when this is the newest, null when the check failed.
+     */
+    suspend fun checkForRemote(): Boolean? = withContext(Dispatchers.IO) {
+        if (!enabled) return@withContext null
+        val info = runCatching { fetchInfo() }.getOrElse {
+            Log.w(TAG, "Update check failed: $it")
+            return@withContext null
+        }
+        prefs.edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
+        if (info.versionCode > BuildConfig.VERSION_CODE) {
+            if (job?.isActive != true) _state.value = UpdateState.Available(info)
+            true
+        } else {
+            false
+        }
+    }
+
     /** "Later": hide the offer until the next daily check. */
     fun dismiss() {
         job?.cancel()

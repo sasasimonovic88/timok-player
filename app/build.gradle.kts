@@ -23,8 +23,8 @@ android {
         applicationId = "rs.timok.player"
         minSdk = 23
         targetSdk = 36
-        versionCode = 23
-        versionName = "0.5.9"
+        versionCode = 24
+        versionName = "0.6.0"
         vectorDrawables.useSupportLibrary = true
     }
 
@@ -47,12 +47,14 @@ android {
             dimension = "distribution"
             buildConfigField("String", "PRESET_SERVER", "\"${localProp("timok.server")}\"")
             buildConfigField("String", "UPDATE_URL", "\"${localProp("timok.updateUrl")}\"")
+            buildConfigField("String", "REMOTE_URL", "\"${localProp("timok.remoteUrl")}\"")
             buildConfigField("boolean", "SELF_UPDATE", "true")
         }
         create("play") {
             dimension = "distribution"
             buildConfigField("String", "PRESET_SERVER", "\"\"")
             buildConfigField("String", "UPDATE_URL", "\"\"")
+            buildConfigField("String", "REMOTE_URL", "\"\"")
             buildConfigField("boolean", "SELF_UPDATE", "false")
         }
     }
