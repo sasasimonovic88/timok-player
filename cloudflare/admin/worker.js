@@ -41,7 +41,7 @@ export default {
       const email = await verifyAccess(request, env);
       const url = new URL(request.url);
       const path = url.pathname.replace(/\/+$/, "") || "/";
-      if (request.method === "GET" && (path === "/" || path === "/admin")) return html(PAGE);
+      if (request.method === "GET" && (path === "/" || path === "/admin")) return html(page());
       if (request.method === "GET" && path === "/admin/app.js") return script(APP_JS);
       if (request.method === "GET" && path === "/admin/manifest.webmanifest") return manifest();
       if (request.method === "GET" && ASSETS[path]) return png(ASSETS[path]);
@@ -296,7 +296,7 @@ function html(body) {
       ...SECURITY_HEADERS,
       "Content-Type": "text/html; charset=utf-8",
       "Content-Security-Policy":
-        "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
     },
   });
 }
@@ -311,6 +311,16 @@ function png(base64) {
   return new Response(bytes, { headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff" } });
 }
 
+// Icons are inlined: Access answers every request without its cookie with a login redirect, and the
+// home-screen icon (iOS "Add to Home Screen") and favicon are fetched without it, so URLs gave no icon.
+function dataUri(path) { return "data:image/png;base64," + ASSETS[path]; }
+
+let pageHtml;
+function page() {
+  if (!pageHtml) pageHtml = PAGE.replace("__FAVICON__", dataUri("/admin/favicon.png")).replace("__ICON180__", dataUri("/admin/icon-180.png"));
+  return pageHtml;
+}
+
 /** Lets "Add to Home Screen" open the page like an app, with the TIM-OK icon. */
 function manifest() {
   const body = {
@@ -322,8 +332,8 @@ function manifest() {
     background_color: "#0b1220",
     theme_color: "#0b1220",
     icons: [
-      { src: "/admin/icon-192.png", sizes: "192x192", type: "image/png" },
-      { src: "/admin/icon-180.png", sizes: "180x180", type: "image/png" },
+      { src: dataUri("/admin/icon-192.png"), sizes: "192x192", type: "image/png" },
+      { src: dataUri("/admin/icon-180.png"), sizes: "180x180", type: "image/png" },
     ],
   };
   return new Response(JSON.stringify(body), {
@@ -344,8 +354,8 @@ const PAGE = `<!DOCTYPE html>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TIMOK">
 <title>TIMOK – podešavanje sa daljine</title>
-<link rel="icon" type="image/png" href="/admin/favicon.png">
-<link rel="apple-touch-icon" href="/admin/icon-180.png">
+<link rel="icon" type="image/png" href="__FAVICON__">
+<link rel="apple-touch-icon" href="__ICON180__">
 <link rel="manifest" href="/admin/manifest.webmanifest" crossorigin="use-credentials">
 <style>
   :root { color-scheme: dark; --bg:#0b1220; --card:#131d2e; --card2:#0e1726; --line:#24324a; --line2:#1c2a40; --text:#e8eef8; --muted:#8fa0b8;
