@@ -12,6 +12,8 @@
 
 const COMMAND_TTL_S = 24 * 60 * 60;
 const MAX_QUEUE = 10;
+// KV metadata holds at most 1024 bytes; 200 characters stay under it even in Cyrillic.
+const NOTE_MAX = 200;
 // Encrypted in the browser (carry account data or a password).
 const SEALED_TYPES = ["set_account", "change_server"];
 // Plain: they only name an account the TV already reports, or carry settings.
@@ -54,6 +56,7 @@ export default {
         if (request.method === "POST" && path === "/admin/api/command") return await sendCommand(request, env, email);
         if (request.method === "DELETE" && path === "/admin/api/command") return await cancelCommand(env, url.searchParams);
         if (request.method === "DELETE" && path === "/admin/api/device") return await deleteDevice(env, url.searchParams.get("code"));
+        if (request.method === "PUT" && path === "/admin/api/note") return await saveNote(request, env, url.searchParams.get("code"));
         if (request.method === "GET" && path === "/admin/api/log") return await getLog(env, url.searchParams.get("code"));
       }
       return json({ error: "not_found" }, 404);
@@ -150,6 +153,14 @@ async function listDevices(env) {
     for (const k of page.keys) devices.push({ id: k.name.slice(4), ...(k.metadata || {}) });
     cursor = page.list_complete ? null : page.cursor;
   } while (cursor);
+  // Notes live under their own keys (the API Worker rewrites dev: records); the text is in the metadata.
+  const notes = new Map();
+  do {
+    const page = await env.DEVICES.list({ prefix: "note:", cursor });
+    for (const k of page.keys) if (k.metadata && k.metadata.text) notes.set(k.name.slice(5), k.metadata.text);
+    cursor = page.list_complete ? null : page.cursor;
+  } while (cursor);
+  for (const d of devices) if (notes.has(d.id)) d.note = notes.get(d.id);
   devices.sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
   return json({ devices });
 }
@@ -167,7 +178,24 @@ async function getDevice(env, code) {
   const record = await deviceByCode(env, code);
   const queue = queueItems(await env.DEVICES.get(`cmd:${record.secretHash}`, "json"));
   const { secretHash, ...visible } = record;
-  return json({ ...visible, pending: queue.map((c) => ({ id: c.id, type: c.type, created: c.created })) });
+  const note = (await env.DEVICES.get(`note:${record.id}`)) || "";
+  return json({ ...visible, note, pending: queue.map((c) => ({ id: c.id, type: c.type, created: c.created })) });
+}
+
+/** Admin's own note about a device (whose TV it is); kept apart from the record the TV updates. */
+async function saveNote(request, env, code) {
+  const record = await deviceByCode(env, code);
+  let body;
+  try {
+    body = JSON.parse(await request.text());
+  } catch (_) {
+    throw new HttpError(400, "bad_json");
+  }
+  const note = String((body && body.note) || "").replace(/\s+/g, " ").trim();
+  if (note.length > NOTE_MAX) throw new HttpError(400, "note_too_long");
+  if (note) await env.DEVICES.put(`note:${record.id}`, note, { metadata: { text: note } });
+  else await env.DEVICES.delete(`note:${record.id}`);
+  return json({ note });
 }
 
 async function getLog(env, code) {
@@ -263,6 +291,7 @@ async function deleteDevice(env, code) {
   await env.DEVICES.delete(`cmd:${record.secretHash}`);
   await env.DEVICES.delete(`code:${record.code}`);
   await env.DEVICES.delete(`log:${record.id}`);
+  await env.DEVICES.delete(`note:${record.id}`);
   await env.DEVICES.delete(`dev:${record.id}`);
   return json({ ok: true });
 }
@@ -419,6 +448,10 @@ const PAGE = `<!DOCTYPE html>
   .dev > div { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .dev .c-user b { font-weight:600; }
   .dev .c-result { font-size: 13px; }
+  .dev .c-note { grid-column: 2 / -1; color: var(--muted); font-size: 12px; margin-top: -6px; }
+  .dev .c-note::before { content: "✎ "; }
+  .note-edit { display:flex; gap: 8px; flex-wrap: wrap; align-items:center; }
+  .note-edit input { flex: 1 1 220px; }
   .empty { text-align:center; color: var(--muted); padding: 28px 10px; }
   .empty i { display:block; font-style:normal; font-size: 26px; margin-bottom: 6px; }
 
@@ -476,11 +509,12 @@ const PAGE = `<!DOCTYPE html>
     main { padding: 14px 12px 90px; }
     .devbar { top: 57px; margin: -14px -12px 12px; padding: 10px 12px; }
     .list-head { display:none; }
-    .dev { grid-template-columns: minmax(0,1fr) auto; grid-template-areas: "code seen" "user user" "server server" "model model" "result result"; row-gap: 2px; }
+    .dev { grid-template-columns: minmax(0,1fr) auto; grid-template-areas: "code seen" "user user" "server server" "model model" "result result" "note note"; row-gap: 2px; }
     .dev .c-code { grid-area: code; } .dev .c-seen { grid-area: seen; text-align:right; font-size: 13px; }
     .dev .c-user { grid-area: user; margin-top: 4px; } .dev .c-server { grid-area: server; font-size: 13px; }
     .dev .c-model { grid-area: model; color: var(--muted); font-size: 13px; }
     .dev .c-result { grid-area: result; font-size: 12px; margin-top: 2px; }
+    .dev .c-note { grid-area: note; margin-top: 4px; }
     .dev .c-result:empty, .dev .c-result.none { display:none; }
     .grid2, .set-grid { grid-template-columns: 1fr; }
     dl.info { grid-template-columns: 1fr; gap: 0; }
@@ -522,6 +556,7 @@ const PAGE = `<!DOCTYPE html>
 
     <div class="card">
       <dl class="info">
+        <dt>Beleška</dt><dd id="d-note"></dd>
         <dt>Model</dt><dd id="d-model"></dd>
         <dt>Sistem</dt><dd id="d-system"></dd>
         <dt>Verzija aplikacije</dt><dd id="d-version"></dd>
@@ -776,7 +811,7 @@ function renderList() {
   const list = $("list");
   list.textContent = "";
   const q = $("filter").value.trim().toLowerCase().replace(/-/g, "");
-  const shown = devices.filter((d) => !q || [d.code, d.model, d.active && d.active.username, d.active && d.active.server]
+  const shown = devices.filter((d) => !q || [d.code, d.model, d.note, d.active && d.active.username, d.active && d.active.server]
     .some((v) => v && String(v).toLowerCase().replace(/-/g, "").includes(q)));
   $("count").textContent = devices.length ? "· " + devices.length : "";
   if (!shown.length) {
@@ -801,6 +836,7 @@ function renderList() {
     cell(row, "c-seen", seenNode(d.lastSeen));
     const res = fmtResult(d.result);
     const r = cell(row, "c-result " + (d.result ? res.cls : "none"), d.result ? res.text : "");
+    if (d.note) cell(row, "c-note", d.note).title = d.note;
     row.addEventListener("click", () => openDevice(d.code));
     list.append(row);
   }
@@ -866,6 +902,7 @@ function render() {
   const sub = $("d-sub");
   sub.textContent = "";
   sub.append(seenNode(d.lastSeen), " · " + (d.model || "—"));
+  renderNote();
   $("d-model").textContent = d.model || "—";
   $("d-system").textContent = systemText(d.info);
   $("d-version").textContent = d.version || "—";
@@ -909,6 +946,46 @@ function render() {
   }
 
   renderAccounts();
+}
+
+function renderNote() {
+  const box = $("d-note");
+  box.textContent = "";
+  box.append(current.note ? current.note : el("span", "muted", "nema"), " ");
+  const edit = el("button", "ghost small", current.note ? "Izmeni" : "Dodaj");
+  edit.addEventListener("click", startNote);
+  box.append(edit);
+}
+
+/** Inline editor; the note is only for the admin and never goes to the TV. */
+function startNote() {
+  const box = $("d-note");
+  box.textContent = "";
+  const wrap = el("div", "note-edit");
+  const input = el("input");
+  input.value = current.note || "";
+  input.maxLength = 200;
+  input.placeholder = "npr. Petar, komšija sa 3. sprata";
+  const save = el("button", "small", "Sačuvaj");
+  const cancel = el("button", "ghost small", "Otkaži");
+  const code = current.code;
+  const submit = () => busy(save, async () => {
+    try {
+      const r = await api("/admin/api/note?code=" + encodeURIComponent(code), { method: "PUT", body: JSON.stringify({ note: input.value }) });
+      const d = devices.find((x) => x.code === code);
+      if (d) d.note = r.note;
+      if (current && current.code === code) { current.note = r.note; renderNote(); }
+      setStatus(r.note ? "Beleška sačuvana." : "Beleška obrisana.", "ok");
+    } catch (e) {
+      setStatus("Greška: " + e.message, "err");
+    }
+  });
+  save.addEventListener("click", submit);
+  cancel.addEventListener("click", renderNote);
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); if (e.key === "Escape") renderNote(); });
+  wrap.append(input, save, cancel);
+  box.append(wrap);
+  input.focus();
 }
 
 function renderAccounts() {
