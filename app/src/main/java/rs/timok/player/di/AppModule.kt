@@ -12,7 +12,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
-import rs.timok.player.BuildConfig
 import rs.timok.player.data.db.AppDatabase
 import rs.timok.player.data.net.SecureDns
 import rs.timok.player.data.remote.XtreamApi
@@ -24,10 +23,13 @@ import javax.inject.Singleton
 @InstallIn(SingletonComponent::class)
 object AppModule {
 
-    /** Identifiable User-Agent sent on API calls and streams, so the server can restrict access to this app. */
+    /**
+     * Neutral User-Agent sent on API calls and streams. Deliberately not app-specific: a provider blocked the exact
+     * "TIMOK-Player/0.6.0" string with HTTP 401 on every stream, while VLC and other common players were let through.
+     */
     @Provides
     @Named("userAgent")
-    fun userAgent(): String = "TIMOK-Player/${BuildConfig.VERSION_NAME}"
+    fun userAgent(): String = "VLC/3.0.20 LibVLC/3.0.20"
 
     @Provides
     @Singleton
