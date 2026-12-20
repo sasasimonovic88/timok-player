@@ -14,3 +14,6 @@
 .kotlin/
 # Third-party APKs kept for setting up boxes; never published
 /apks/
+
+# R8 mappings of released builds (for retracing crash logs); kept locally
+/mappings/

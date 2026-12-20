@@ -278,7 +278,8 @@ class SettingsViewModel @Inject constructor(
         AppPrefs.setSecureDns(context, !secureDns.value)
         // New lookups and connections only; open connections were made with the old answers.
         dns.clear()
-        okHttp.connectionPool.evictAll()
+        // Closing a TLS socket writes to the network: never on the main thread (NetworkOnMainThreadException).
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { okHttp.connectionPool.evictAll() }
     }
 
     val standbyAwake: StateFlow<Boolean> = AppPrefs.standbyAwake

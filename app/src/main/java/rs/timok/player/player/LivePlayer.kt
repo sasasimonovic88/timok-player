@@ -37,7 +37,10 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 
 sealed interface PlaybackStatus {
@@ -59,6 +62,22 @@ sealed interface PlaybackStatus {
 class LivePlayer(private val context: Context, private val okHttp: OkHttpClient, userAgent: String) {
 
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    /**
+     * Streams get their own connection pool and dispatcher (same DNS and headers as the app client), so the
+     * connections of the previous channel can be closed on every switch without touching API, guide or logo
+     * downloads. Left open, the old channel's connections overlapped the new one (3-5 instead of 1-2).
+     */
+    private val streamClient: OkHttpClient = okHttp.newBuilder()
+        .connectionPool(ConnectionPool(STREAM_MAX_IDLE, STREAM_KEEP_ALIVE_S, java.util.concurrent.TimeUnit.SECONDS))
+        .dispatcher(Dispatcher())
+        .build()
+
+    /** Closing a socket may write to the network (TLS close), so it never runs on the main thread. */
+    private val networkCleanup = Executors.newSingleThreadExecutor { r -> Thread(r, "LivePlayer-cleanup").apply { isDaemon = true } }
+
+    /** Bumped on every start/stop, so an open request scheduled for an earlier item is dropped. */
+    private var generation = 0
 
     /** Network bytes when the stall watchdog was last (re)armed, and when the current item started. */
     private var stallBytes = 0L
@@ -86,7 +105,7 @@ class LivePlayer(private val context: Context, private val okHttp: OkHttpClient,
     private var limitToDisplay = true
 
     val player: ExoPlayer = run {
-        val dataSource = OkHttpDataSource.Factory(okHttp)
+        val dataSource = OkHttpDataSource.Factory(streamClient)
             .setUserAgent(userAgent)
             .setTransferListener(transferListener)
         val extractors = DefaultExtractorsFactory()
@@ -225,11 +244,17 @@ class LivePlayer(private val context: Context, private val okHttp: OkHttpClient,
     private var sourceErrors = 0
     /** The server answered 401/403 for the current item (account busy on another device, expired, blocked). */
     private var accessDenied = false
+    /** Failures of the current URL before the item ever played (see [tryFormatFallback]). */
+    private var urlFailures = 0
+    /** Called once when the item starts playing from a fallback URL (e.g. .m3u8 after .ts failed). */
+    var onFallbackPlayed: (() -> Unit)? = null
+    /** 401/403 answers since the item last played; the first gets one quiet retry, the second gives up. */
+    private var deniedCount = 0
     /** False while playing VOD: seeking allowed, no reconnect at the end. */
     private var live = true
     /** VOD start position; also where a reconnect resumes. */
     private var startPositionMs = 0L
-    private val retryRunnable = Runnable { prepareCurrent() }
+    private val retryRunnable = Runnable { openCurrent() }
 
     /**
      * Some box decoders die inside the media service (seen with 4K HEVC on Allwinner) and ExoPlayer then
@@ -248,11 +273,12 @@ class LivePlayer(private val context: Context, private val okHttp: OkHttpClient,
             mainHandler.postDelayed(stallRunnable, STALL_TIMEOUT_MS)
             return@Runnable
         }
-        if (!everReady) urls.getOrNull(urlIndex)?.let(::probe)
         if (!live && !everReady) {
             player.stop()
+            // Only when giving up: the probe is one more request the server counts against the account.
+            urls.getOrNull(urlIndex)?.let(::probe)
             fail("timeout")
-        } else {
+        } else if (!tryFormatFallback()) {
             scheduleRetry("stall")
         }
     }
@@ -290,6 +316,8 @@ class LivePlayer(private val context: Context, private val okHttp: OkHttpClient,
                     Player.STATE_READY -> {
                         mainHandler.removeCallbacks(stallRunnable)
                         attempt = 0
+                        deniedCount = 0
+                        if (!everReady && urlIndex > 0) onFallbackPlayed?.invoke()
                         everReady = true
                         _status.value = PlaybackStatus.Playing
                     }
@@ -346,26 +374,27 @@ class LivePlayer(private val context: Context, private val okHttp: OkHttpClient,
                 if (loggedErrors.add(error.errorCode)) {
                     ErrorLog.event("PLAYBACK", "${error.errorCodeName}: ${error.cause?.message ?: error.message}\n${currentUrlForLog()}")
                 }
-                if (isAccessDenied(error)) accessDenied = true
+                if (isAccessDenied(error)) {
+                    accessDenied = true
+                    onAccessDenied()
+                    return
+                }
                 if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
                     player.seekToDefaultPosition()
                     player.prepare()
                     return
                 }
-                // Never played yet and a fallback exists: the format is probably not served, try the next one.
-                if (!everReady && urlIndex < urls.lastIndex && isSourceError(error)) {
-                    urlIndex++
-                    prepareCurrent()
-                    return
-                }
+                // Never played yet and a fallback exists: after a few failures the format is probably not served.
+                if (tryFormatFallback()) return
                 // The server answers, but not with playable media (error page, unsupported container...).
                 // Retrying for minutes does not help: VOD gives up at once, live after a few tries.
                 if (!everReady && isSourceError(error)) {
                     sourceErrors++
-                    if (sourceErrors == 1) probe(urls[urlIndex])
                     if (!live || sourceErrors >= MAX_SOURCE_ERRORS) {
                         mainHandler.removeCallbacks(stallRunnable)
                         player.stop()
+                        // Only when giving up, after the player closed its own requests (see probe()).
+                        probe(urls[urlIndex])
                         // A refused .m3u8 is usually followed by an error page on the .ts fallback: report the refusal.
                         fail(if (accessDenied) REASON_ACCESS_DENIED else REASON_SOURCE)
                         return
@@ -392,8 +421,10 @@ class LivePlayer(private val context: Context, private val okHttp: OkHttpClient,
         everReady = false
         sourceErrors = 0
         accessDenied = false
+        deniedCount = 0
+        urlFailures = 0
         loggedErrors.clear()
-        // Close the old connection before opening a new one.
+        // Close the old channel's connections before opening a new one (see streamClient).
         player.stop()
         player.clearMediaItems()
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
@@ -403,7 +434,7 @@ class LivePlayer(private val context: Context, private val okHttp: OkHttpClient,
         applyVideoLimit()
         _status.value = PlaybackStatus.Buffering
         resetStreamInfo()
-        prepareCurrent()
+        openCurrent()
     }
 
     /**
@@ -449,9 +480,11 @@ class LivePlayer(private val context: Context, private val okHttp: OkHttpClient,
         if (urls.isEmpty()) return
         if (!live && player.currentPosition > 0) startPositionMs = player.currentPosition
         attempt = 0
+        deniedCount = 0
         _status.value = PlaybackStatus.Buffering
         resetStreamInfo()
-        prepareCurrent()
+        player.stop()
+        openCurrent()
     }
 
     fun stop() {
@@ -463,6 +496,8 @@ class LivePlayer(private val context: Context, private val okHttp: OkHttpClient,
         _streamInfo.value = StreamInfo()
         _audioOnly.value = false
         player.stop()
+        generation++
+        closeStreamConnections(null)
         _status.value = PlaybackStatus.Idle
     }
 
@@ -477,6 +512,8 @@ class LivePlayer(private val context: Context, private val okHttp: OkHttpClient,
         mainHandler.removeCallbacks(stallRunnable)
         mainHandler.removeCallbacks(rateTicker)
         player.release()
+        generation++
+        closeStreamConnections(null)
     }
 
     private fun resetStreamInfo() {
@@ -495,6 +532,79 @@ class LivePlayer(private val context: Context, private val okHttp: OkHttpClient,
         lastBytes = bytesLoaded.get()
         mainHandler.removeCallbacks(rateTicker)
         mainHandler.postDelayed(rateTicker, 1000)
+    }
+
+    /**
+     * Opens the current URL once every request and connection of the previous one is closed. The player must
+     * already be stopped. The cleanup runs off the main thread and takes milliseconds.
+     */
+    private fun openCurrent() {
+        val gen = ++generation
+        armStallWatchdog()
+        closeStreamConnections { if (gen == generation) prepareCurrent() }
+    }
+
+    /** Cancels running stream requests and closes pooled connections, then runs [then] on the main thread. */
+    private fun closeStreamConnections(then: (() -> Unit)?) {
+        networkCleanup.execute {
+            runCatching {
+                streamClient.dispatcher.cancelAll()
+                streamClient.connectionPool.evictAll()
+            }.onFailure { Log.w(TAG, "Closing stream connections failed: $it") }
+            if (then != null) mainHandler.post(then)
+        }
+    }
+
+    /**
+     * 401/403: Xtream servers keep an HLS viewing session "active" for a while after its last request and refuse
+     * a new channel while the account is at its limit (measured: about every third quick switch). Wait for the
+     * old session to expire and try the same URL once more (no probe: one more request the server counts). A second
+     * refusal moves to the other format if the item never played, otherwise it is final.
+     */
+    private fun onAccessDenied() {
+        mainHandler.removeCallbacks(retryRunnable)
+        mainHandler.removeCallbacks(stallRunnable)
+        player.stop()
+        generation++
+        deniedCount++
+        if (deniedCount > 1) {
+            if (!everReady && urlIndex < urls.lastIndex) {
+                deniedCount = 0
+                urlIndex++
+                urlFailures = 0
+                Log.i(TAG, "Refused twice, trying the other format")
+                openCurrent()
+                return
+            }
+            closeStreamConnections(null)
+            fail(REASON_ACCESS_DENIED)
+            return
+        }
+        _status.value = PlaybackStatus.Reconnecting(1)
+        if (!live && player.currentPosition > 0) startPositionMs = player.currentPosition
+        closeStreamConnections { mainHandler.postDelayed(retryRunnable, ACCESS_DENIED_RETRY_MS) }
+    }
+
+    /**
+     * Before the item ever played: retries the current URL quickly, and after [MAX_URL_FAILURES] failures moves to
+     * the next one (live: .ts first, .m3u8 when the server does not serve .ts). False when there is no next URL.
+     */
+    private fun tryFormatFallback(): Boolean {
+        if (everReady || urlIndex >= urls.lastIndex) return false
+        mainHandler.removeCallbacks(retryRunnable)
+        mainHandler.removeCallbacks(stallRunnable)
+        player.stop()
+        urlFailures++
+        if (urlFailures >= MAX_URL_FAILURES) {
+            urlIndex++
+            urlFailures = 0
+            Log.i(TAG, "Format failed $MAX_URL_FAILURES times, trying the next one")
+            openCurrent()
+        } else {
+            generation++
+            closeStreamConnections { mainHandler.postDelayed(retryRunnable, URL_RETRY_MS) }
+        }
+        return true
     }
 
     private fun prepareCurrent() {
@@ -517,6 +627,9 @@ class LivePlayer(private val context: Context, private val okHttp: OkHttpClient,
         if (!live && player.currentPosition > 0) startPositionMs = player.currentPosition
         val delayMs = (1000L shl (attempt - 1).coerceAtMost(4)).coerceAtMost(MAX_DELAY_MS)
         player.stop()
+        generation++
+        // The dropped stream's connections are closed while waiting, not left to overlap the retry.
+        closeStreamConnections(null)
         mainHandler.postDelayed(retryRunnable, delayMs)
     }
 
@@ -680,6 +793,14 @@ class LivePlayer(private val context: Context, private val okHttp: OkHttpClient,
         private const val PROBE_BYTES = 1024L
         private val CREDENTIALS_PATH = Regex("/(live|movie|series|timeshift)/[^/]+/[^/]+/")
         private const val MAX_DELAY_MS = 10_000L
+        /** Pause before the single retry after 401/403, for the old HLS session on the server to expire. */
+        private const val ACCESS_DENIED_RETRY_MS = 10_000L
+        /** Failed tries of one URL (format) before the next one is used, and the pause between them. */
+        private const val MAX_URL_FAILURES = 2
+        private const val URL_RETRY_MS = 1_000L
+        /** One idle connection kept between HLS segment requests of the same channel. */
+        private const val STREAM_MAX_IDLE = 1
+        private const val STREAM_KEEP_ALIVE_S = 30L
         private const val RATE_WINDOW_S = 10
         private const val STALL_TIMEOUT_MS = 20_000L
         /** Less than this in a whole stall period counts as no progress. */

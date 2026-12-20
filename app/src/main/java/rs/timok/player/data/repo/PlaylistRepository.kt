@@ -191,8 +191,12 @@ class PlaylistRepository @Inject constructor(
         return sources.create(playlist).catchupUrl(streamId, program)
     }
 
-    fun preferredFormat(playlist: PlaylistEntity): StreamFormat =
-        runCatching { StreamFormat.valueOf(playlist.streamFormat) }.getOrDefault(StreamFormat.HLS)
+    /**
+     * Live format for the external player. Always .ts (see PlaybackController.playUnlocked); the stored
+     * streamFormat was never user-selectable and is kept only for old backups.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun preferredFormat(playlist: PlaylistEntity): StreamFormat = StreamFormat.TS
 
     private val staleRefresh = Mutex()
 

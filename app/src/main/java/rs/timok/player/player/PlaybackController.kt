@@ -45,6 +45,9 @@ class PlaybackController @Inject constructor(
     /** Created lazily on the main thread (ExoPlayer requirement). */
     val livePlayer: LivePlayer by lazy { LivePlayer(context, okHttp, userAgent) }
 
+    /** Per account (this app run): channels that played only as .m3u8 after .ts failed. */
+    private val hlsFallbacks = mutableMapOf<Long, MutableSet<Long>>()
+
     private val _currentStreamId = MutableStateFlow<Long?>(null)
     /** Channel selected for playback (may still be starting after a zap). */
     val currentStreamId: StateFlow<Long?> = _currentStreamId
@@ -184,8 +187,15 @@ class PlaybackController @Inject constructor(
             if (!immediate) delay(ZAP_DEBOUNCE_MS)
             if (streamId == playingId) return@launch
             val playlist = playlists.activePlaylistNow() ?: return@launch
-            val preferred = playlists.preferredFormat(playlist)
+            // .ts first: Xtream servers end a .ts session as soon as the connection closes, while an HLS session
+            // stays "active" for a while and quick channel switches were refused (403). Servers that do not serve
+            // .ts make LivePlayer fall back to .m3u8; after that happened on two channels, .m3u8 goes first.
+            val hlsFirst = (hlsFallbacks[playlist.id]?.size ?: 0) >= HLS_FIRST_AFTER
+            val preferred = if (hlsFirst) StreamFormat.HLS else StreamFormat.TS
             val fallback = if (preferred == StreamFormat.HLS) StreamFormat.TS else StreamFormat.HLS
+            livePlayer.onFallbackPlayed = {
+                if (preferred == StreamFormat.TS) hlsFallbacks.getOrPut(playlist.id) { mutableSetOf() }.add(streamId)
+            }
             livePlayer.play(
                 listOf(
                     playlists.streamUrl(playlist, streamId, preferred),
@@ -271,5 +281,7 @@ class PlaybackController @Inject constructor(
 
     private companion object {
         const val ZAP_DEBOUNCE_MS = 400L
+        /** Channels that needed the .m3u8 fallback before .m3u8 is tried first for the account. */
+        const val HLS_FIRST_AFTER = 2
     }
 }

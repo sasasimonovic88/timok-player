@@ -118,7 +118,8 @@ class RemoteSettings @Inject constructor(
                     AppPrefs.setSecureDns(context, value as Boolean)
                     // New lookups and connections only, like the switch in Settings.
                     dns.clear()
-                    okHttp.connectionPool.evictAll()
+                    // Closing a TLS socket writes to the network: not on the caller's (possibly main) thread.
+                    withContext(Dispatchers.IO) { okHttp.connectionPool.evictAll() }
                 }
                 "textureVideo" -> settings.setTextureVideo(value as Boolean)
                 "limitVideo" -> settings.setLimitVideoToDisplay(value as Boolean)

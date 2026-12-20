@@ -23,8 +23,8 @@ android {
         applicationId = "rs.timok.player"
         minSdk = 23
         targetSdk = 36
-        versionCode = 26
-        versionName = "0.6.2"
+        versionCode = 27
+        versionName = "0.6.3"
         vectorDrawables.useSupportLibrary = true
     }
 
