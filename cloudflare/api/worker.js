@@ -122,7 +122,9 @@ async function ack(request, env) {
   }
   const remaining = queue.items.filter((c) => !done.some((d) => d.cmd === c.id));
   if (remaining.length !== queue.items.length) {
-    if (remaining.length) await env.DEVICES.put(`cmd:${hash}`, JSON.stringify({ items: remaining }), { expirationTtl: 86400 });
+    // Same expiry as the admin Worker gives the queue: a week while a message waits, else a day.
+    const ttl = remaining.some((c) => c.type === "message") ? 7 * 86400 : 86400;
+    if (remaining.length) await env.DEVICES.put(`cmd:${hash}`, JSON.stringify({ items: remaining }), { expirationTtl: ttl });
     else await env.DEVICES.delete(`cmd:${hash}`);
   }
   if (done.length) {

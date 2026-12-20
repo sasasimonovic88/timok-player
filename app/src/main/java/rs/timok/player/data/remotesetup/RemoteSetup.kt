@@ -63,8 +63,8 @@ sealed interface RemoteEvent {
 }
 
 /**
- * Remote setup (sideload build): support can manage accounts, change settings, refresh, offer an update and read
- * the error log of this TV.
+ * Remote setup (sideload build): support can manage accounts, change settings, refresh, offer an update, read
+ * the error log of this TV and show a message on it.
  *
  * The device registers with the "timok-api" Worker ([BuildConfig.REMOTE_URL]) and gets a short code shown on the
  * sign-in screen and in Settings. Commands carrying account data are encrypted by the admin page with this
@@ -102,6 +102,18 @@ class RemoteSetup @Inject constructor(
 
     private val _events = MutableSharedFlow<RemoteEvent>(extraBufferCapacity = 4)
     val events: SharedFlow<RemoteEvent> = _events
+
+    private val _message = MutableStateFlow(prefs.getString(KEY_MESSAGE, null))
+    /**
+     * A message from support (e.g. "your subscription ends in 3 days"), shown above every screen until the viewer
+     * closes it. Kept in prefs, so a message that arrived just before the app was closed shows at the next start.
+     */
+    val message: StateFlow<String?> = _message
+
+    fun dismissMessage() {
+        prefs.edit().remove(KEY_MESSAGE).apply()
+        _message.value = null
+    }
 
     /** Screens where someone is likely waiting for a remote setup (sign-in) ask for quick polling. */
     private val fastRequests = MutableStateFlow(0)
@@ -321,6 +333,14 @@ class RemoteSetup @Inject constructor(
                     uploadLog(REASON_REQUEST)
                     null to ok()
                 }
+                TYPE_MESSAGE -> {
+                    val text = data.string("text")?.trim().orEmpty().take(MAX_MESSAGE_CHARS)
+                    if (text.isEmpty()) return null to failed("other")
+                    // A newer message replaces one that is still open.
+                    prefs.edit().putString(KEY_MESSAGE, text).apply()
+                    _message.value = text
+                    null to ok("message_shown")
+                }
                 else -> null to failed("other")
             }
         } catch (e: BadSettingException) {
@@ -485,6 +505,9 @@ class RemoteSetup @Inject constructor(
         const val TYPE_REFRESH = "refresh"
         const val TYPE_CHECK_UPDATE = "check_update"
         const val TYPE_SEND_LOG = "send_log"
+        const val TYPE_MESSAGE = "message"
+        const val MAX_MESSAGE_CHARS = 500
+        const val KEY_MESSAGE = "message"
         const val REASON_CRASH = "crash"
         const val REASON_REQUEST = "request"
         const val BUSY_WINDOW_MS = 10 * 60_000L

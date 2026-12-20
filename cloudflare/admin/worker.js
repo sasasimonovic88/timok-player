@@ -11,13 +11,16 @@
 // so this Worker and KV only ever hold ciphertext.
 
 const COMMAND_TTL_S = 24 * 60 * 60;
+// A message waits longer: the TV may stay off for days, and it only reads commands while the app is open.
+const MESSAGE_TTL_S = 7 * 24 * 60 * 60;
+const MESSAGE_MAX = 500;
 const MAX_QUEUE = 10;
 // KV metadata holds at most 1024 bytes; 200 characters stay under it even in Cyrillic.
 const NOTE_MAX = 200;
 // Encrypted in the browser (carry account data or a password).
 const SEALED_TYPES = ["set_account", "change_server"];
 // Plain: they only name an account the TV already reports, or carry settings.
-const PLAIN_TYPES = ["switch_account", "rename_account", "remove_account", "settings", "refresh", "check_update", "send_log"];
+const PLAIN_TYPES = ["switch_account", "rename_account", "remove_account", "settings", "refresh", "check_update", "send_log", "message"];
 // One of these waiting is enough; sending again returns the waiting one.
 const SINGLE_TYPES = ["refresh", "check_update", "send_log"];
 
@@ -237,7 +240,7 @@ async function sendCommand(request, env, email) {
   }
   if (queue.length >= MAX_QUEUE) throw new HttpError(429, "queue_full");
   queue.push(command);
-  await env.DEVICES.put(key, JSON.stringify({ items: queue }), { expirationTtl: COMMAND_TTL_S });
+  await env.DEVICES.put(key, JSON.stringify({ items: queue }), { expirationTtl: queueTtl(queue) });
   return json({ id: command.id });
 }
 
@@ -252,6 +255,11 @@ function plainData(type, data) {
     case "switch_account":
     case "remove_account":
       return { server: text(d.server, 200), username: text(d.username, 100) };
+    case "message": {
+      const t = text(d.text, MESSAGE_MAX * 2).replace(/\r\n?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+      if (!t || t.length > MESSAGE_MAX) throw new HttpError(400, "bad_data");
+      return { text: t };
+    }
     case "rename_account":
       return { server: text(d.server, 200), username: text(d.username, 100), name: text(d.name, 64).trim() };
     case "settings": {
@@ -281,7 +289,7 @@ async function cancelCommand(env, params) {
   const id = params.get("id");
   const queue = queueItems(await env.DEVICES.get(key, "json"));
   const left = id ? queue.filter((c) => c.id !== id) : [];
-  if (left.length) await env.DEVICES.put(key, JSON.stringify({ items: left }), { expirationTtl: COMMAND_TTL_S });
+  if (left.length) await env.DEVICES.put(key, JSON.stringify({ items: left }), { expirationTtl: queueTtl(left) });
   else await env.DEVICES.delete(key);
   return json({ ok: true });
 }
@@ -294,6 +302,11 @@ async function deleteDevice(env, code) {
   await env.DEVICES.delete(`note:${record.id}`);
   await env.DEVICES.delete(`dev:${record.id}`);
   return json({ ok: true });
+}
+
+/** The whole queue shares one expiry; a waiting message keeps it for a week. */
+function queueTtl(items) {
+  return items.some((c) => c.type === "message") ? MESSAGE_TTL_S : COMMAND_TTL_S;
 }
 
 /** Commands waiting for a device; a single command object is the format before queues. */
@@ -496,6 +509,9 @@ const PAGE = `<!DOCTYPE html>
   .actions-list { display:grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
   .action { display:flex; flex-direction:column; align-items:flex-start; gap:4px; text-align:left; min-height: 74px; padding: 12px 14px; background: var(--card2); border:1px solid var(--line); color: var(--text); font-weight:600; }
   .action span { color: var(--muted); font-weight:400; font-size:13px; }
+  textarea { width:100%; min-height: 120px; resize: vertical; background: var(--card2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: inherit; }
+  textarea:focus { outline: 2px solid var(--primary); border-color: transparent; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin: 0 0 10px; }
   pre.log { background: var(--card2); border:1px solid var(--line); border-radius:10px; padding:12px; max-height:60vh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font: 12px/1.5 ui-monospace, Menlo, monospace; margin: 0; }
 
   .toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 50; max-width: min(560px, calc(100% - 24px)); width: max-content;
@@ -585,6 +601,7 @@ const PAGE = `<!DOCTYPE html>
         <button id="tab-account" class="on">Prijavi nalog</button>
         <button id="tab-server">Promeni server</button>
         <button id="tab-settings">Podešavanja</button>
+        <button id="tab-message">Poruka</button>
         <button id="tab-actions">Radnje</button>
       </div>
 
@@ -639,6 +656,21 @@ const PAGE = `<!DOCTYPE html>
           </div>
         </form>
 
+        <form id="f-message" class="hidden" autocomplete="off">
+          <p class="hint" style="margin:0 0 10px">Poruka iskače preko celog ekrana, i preko kanala koji se gleda, i ostaje dok korisnik ne pritisne OK. TV je dobija kad sledeći put proveri komande (dok je aplikacija otvorena najviše 15 min, inače pri sledećem pokretanju); čeka najviše 7 dana.</p>
+          <div class="chips">
+            <button type="button" class="ghost small" data-tpl="Vaša pretplata ističe za 3 dana. Za produženje javite se na Telegram: t.me/TimOKDigital">Ističe za 3 dana</button>
+            <button type="button" class="ghost small" data-tpl="Vaša pretplata ističe sutra. Za produženje javite se na Telegram: t.me/TimOKDigital">Ističe sutra</button>
+            <button type="button" class="ghost small" data-tpl="Vaša pretplata je istekla. Za produženje javite se na Telegram: t.me/TimOKDigital">Istekla</button>
+          </div>
+          <textarea id="m-text" maxlength="500" placeholder="Tekst poruke" required></textarea>
+          <div class="sendbar">
+            <button type="submit" id="m-send">Pošalji poruku na TV</button>
+            <span id="m-count" class="muted"></span>
+          </div>
+          <div id="m-old" class="hint err hidden"></div>
+        </form>
+
         <div id="f-actions" class="hidden">
           <p class="hint" style="margin:0 0 12px">Radnje se izvršavaju kad TV sledeći put proveri komande.</p>
           <div class="actions-list">
@@ -686,6 +718,7 @@ const ERRORS = {
 const NOTES = {
   no_update: "TV već ima najnoviju verziju",
   update_offered: "nova verzija je ponuđena na TV-u",
+  message_shown: "poruka je prikazana na TV-u",
 };
 const TYPES = {
   set_account: "prijava naloga",
@@ -697,6 +730,7 @@ const TYPES = {
   refresh: "osvežavanje",
   check_update: "provera ažuriranja",
   send_log: "dnevnik grešaka",
+  message: "poruka",
 };
 const SETTING_KEYS = ["decoder", "buffer", "textureVideo", "limitVideo", "standbyAwake",
   "secureDns", "screenMargin", "uiScale", "language", "autoStart"];
@@ -1061,7 +1095,30 @@ function fillForms() {
   const active = activeAccount();
   $("a-server").value = active ? active.server : "";
   $("s-server").value = active ? active.server : "";
+  $("m-text").value = "";
   fillSettings();
+  fillMessage();
+}
+
+// Messages need app 0.6.2; older versions answer an unknown command with an error.
+const MESSAGE_SINCE = [0, 6, 2];
+function supportsMessages(version) {
+  const v = String(version || "").split(".").map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < 3; i++) if ((v[i] || 0) !== MESSAGE_SINCE[i]) return (v[i] || 0) > MESSAGE_SINCE[i];
+  return true;
+}
+
+function fillMessage() {
+  const ok = supportsMessages(current && current.version);
+  $("m-send").disabled = !ok;
+  $("m-old").classList.toggle("hidden", ok);
+  $("m-old").textContent = ok ? "" : "TV ima verziju " + ((current && current.version) || "?") + ". Poruke rade od verzije 0.6.2; prvo ga ažurirajte (Radnje → Proveri ažuriranje).";
+  updateCount();
+}
+
+function updateCount() {
+  const n = $("m-text").value.length;
+  $("m-count").textContent = n ? n + " / 500" : "";
 }
 
 function fillSettings() {
@@ -1177,9 +1234,11 @@ async function sendPlain(type, data) {
     setStatus(SENT_TEXT, "muted");
     await reloadDevice();
     waitForResult(id);
+    return true;
   } catch (e) {
     sendError(e);
     renderAccounts();
+    return false;
   }
 }
 
@@ -1244,7 +1303,7 @@ function saveLog() {
 
 // --- Wiring --------------------------------------------------------------------------------------------------
 
-const TABS = ["account", "server", "settings", "actions"];
+const TABS = ["account", "server", "settings", "message", "actions"];
 function selectTab(name) {
   for (const t of TABS) {
     $("tab-" + t).classList.toggle("on", t === name);
@@ -1271,6 +1330,20 @@ $("f-account").addEventListener("submit", (e) => {
   e.preventDefault();
   sendSealed("set_account", { server: $("a-server").value.trim(), username: $("a-user").value.trim(), password: $("a-pass").value, name: $("a-name").value.trim() }, e.target);
 });
+$("f-message").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = $("m-text").value.trim();
+  if (!text || !supportsMessages(current && current.version)) return;
+  busy($("m-send"), async () => {
+    if (!(await sendPlain("message", { text }))) return;
+    $("m-text").value = "";
+    updateCount();
+  });
+});
+$("m-text").addEventListener("input", updateCount);
+for (const b of document.querySelectorAll("[data-tpl]")) {
+  b.addEventListener("click", () => { $("m-text").value = b.dataset.tpl; updateCount(); $("m-text").focus(); });
+}
 $("f-server").addEventListener("submit", (e) => {
   e.preventDefault();
   sendSealed("change_server", { server: $("s-server").value.trim() }, e.target);

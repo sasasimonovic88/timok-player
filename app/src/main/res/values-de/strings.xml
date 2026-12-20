@@ -362,5 +362,6 @@
     <string name="remote_done_settings">Die Einstellungen wurden geändert.</string>
     <string name="remote_failed_title">Fernkonfiguration fehlgeschlagen</string>
     <string name="remote_failed_other">Erneut versuchen oder den Support kontaktieren.</string>
+    <string name="support_message_title">Nachricht von TIM-OK Digital</string>
     <string name="remote_ok">OK</string>
 </resources>

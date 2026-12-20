@@ -362,5 +362,6 @@
     <string name="remote_done_settings">Nastavenia boli zmenené.</string>
     <string name="remote_failed_title">Nastavenie na diaľku zlyhalo</string>
     <string name="remote_failed_other">Skúste znova alebo kontaktujte podporu.</string>
+    <string name="support_message_title">Správa od TIM-OK Digital</string>
     <string name="remote_ok">OK</string>
 </resources>

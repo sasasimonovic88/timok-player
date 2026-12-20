@@ -362,5 +362,6 @@
     <string name="remote_done_settings">Podešavanja su promenjena.</string>
     <string name="remote_failed_title">Podešavanje sa daljine nije uspelo</string>
     <string name="remote_failed_other">Pokušajte ponovo ili se javite podršci.</string>
+    <string name="support_message_title">Poruka od TIM-OK Digital</string>
     <string name="remote_ok">U redu</string>
 </resources>

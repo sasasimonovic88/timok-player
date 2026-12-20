@@ -367,5 +367,6 @@
     <string name="remote_done_settings">Settings were changed.</string>
     <string name="remote_failed_title">Remote setup failed</string>
     <string name="remote_failed_other">Try again or contact support.</string>
+    <string name="support_message_title">Message from TIM-OK Digital</string>
     <string name="remote_ok">OK</string>
 </resources>
